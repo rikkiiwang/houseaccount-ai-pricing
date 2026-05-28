@@ -23,6 +23,7 @@ class InferenceEngine:
         median_training_range: float,
         blend_alpha: float,
         model_version: str,
+        calibrator=None,
     ) -> None:
         self.pipeline = pipeline
         self.booster = model_bundle["booster"]
@@ -32,6 +33,7 @@ class InferenceEngine:
         self.median_training_range = median_training_range
         self.blend_alpha = blend_alpha
         self.model_version = model_version
+        self.calibrator = calibrator
 
     @classmethod
     def load(cls, artifact_dir: Path | str, model_version: str) -> "InferenceEngine":
@@ -40,6 +42,8 @@ class InferenceEngine:
         model_bundle = joblib.load(d / "model.pkl")
         quantile_models = joblib.load(d / "quantile_models.pkl")
         stats = json.loads((d / "training_stats.json").read_text())
+        calibrator_path = d / "calibrator.pkl"
+        calibrator = joblib.load(calibrator_path) if calibrator_path.exists() else None
         return cls(
             pipeline,
             model_bundle,
@@ -47,6 +51,7 @@ class InferenceEngine:
             stats["median_training_range"],
             stats.get("blend_alpha", 1.0),
             model_version,
+            calibrator,
         )
 
     def predict(self, req: PredictRequest) -> PredictResponse:
@@ -77,12 +82,14 @@ class InferenceEngine:
         hi = max(hi, midpoint)
         lo = max(lo, 1.0)
 
-        # Confidence v1: width relative to midpoint, capped by OOD ceiling.
-        # Scaling by midpoint normalizes across price scales (plumbing vs remodeling).
-        # Plan 2 replaces this with isotonic calibration on CV residuals.
+        # Width relative to midpoint, normalized across price scales, then
+        # isotonic-calibrated (if a calibrator is present) so the value matches
+        # the empirical interval-hit rate. Finally capped by the OOD ceiling.
         width = hi - lo
         raw_conf = max(0.0, 1.0 - (width / max(midpoint * 1.5, 1.0)))
         raw_conf = min(raw_conf, 1.0)
+        if self.calibrator is not None:
+            raw_conf = self.calibrator.predict_one(raw_conf)
 
         cap = ood_ceiling(
             midpoint=midpoint, lo=lo, hi=hi,

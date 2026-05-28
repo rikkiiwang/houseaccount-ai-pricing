@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import KFold
 
+from pricing.calibration import ConfidenceCalibrator
 from pricing.data import load_dataset, split_real_only_holdout
 from pricing.features import FeaturePipeline
 
@@ -120,6 +121,37 @@ def _learn_blend_alpha(
     return round(best_alpha, 2)
 
 
+def _fit_calibrator(
+    train_df: pd.DataFrame,
+    log_target: bool,
+    cv_folds: int,
+    num_boost_rounds: int,
+    seed: int,
+    pipeline_kwargs: dict,
+) -> ConfidenceCalibrator:
+    """Fit isotonic calibration mapping raw width-confidence → interval hit rate."""
+    y = train_df["final_price"].to_numpy()
+    kf = KFold(n_splits=cv_folds, shuffle=True, random_state=seed)
+    raw_conf = np.zeros_like(y, dtype=float)
+    hits = np.zeros_like(y, dtype=float)
+    for tr, va in kf.split(train_df):
+        fp = FeaturePipeline(**pipeline_kwargs)
+        fp.fit(train_df.iloc[tr])
+        Xt = fp.transform(train_df.iloc[tr])
+        Xv = fp.transform(train_df.iloc[va])
+        p10 = _train_quantile(Xt, y[tr], 0.10, num_boost_rounds, seed)
+        p90 = _train_quantile(Xt, y[tr], 0.90, num_boost_rounds, seed)
+        lo = np.clip(p10.predict(Xv), 1.0, None)
+        hi = np.clip(p90.predict(Xv), 1.0, None)
+        mid = np.maximum((lo + hi) / 2.0, 1.0)
+        width = hi - lo
+        rc = np.clip(1.0 - (width / np.maximum(mid * 1.5, 1.0)), 0.0, 1.0)
+        yv = y[va]
+        raw_conf[va] = rc
+        hits[va] = ((yv >= lo) & (yv <= hi)).astype(float)
+    return ConfidenceCalibrator().fit(raw_conf, hits)
+
+
 def _cv_mape(
     X: pd.DataFrame,
     y: np.ndarray,
@@ -200,6 +232,12 @@ def main() -> None:
     blend_alpha = _learn_blend_alpha(
         train_df, log_target, args.cv_folds, args.num_boost_rounds, args.seed, pipeline_kwargs
     )
+
+    # Isotonic confidence calibration fit on CV interval-hit rates.
+    calibrator = _fit_calibrator(
+        train_df, log_target, args.cv_folds, args.num_boost_rounds, args.seed, pipeline_kwargs
+    )
+    joblib.dump(calibrator, args.out / "calibrator.pkl")
 
     stats = {
         "best_target": best_target,
