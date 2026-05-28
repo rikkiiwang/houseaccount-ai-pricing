@@ -80,6 +80,45 @@ def _train_quantile(
     return lgb.train(params, dataset, num_boost_round=num_boost_rounds)
 
 
+def _learn_blend_alpha(
+    train_df: pd.DataFrame,
+    log_target: bool,
+    cv_folds: int,
+    num_boost_rounds: int,
+    seed: int,
+) -> float:
+    """Find the GBM/original_estimate blend that minimizes CV MAPE.
+
+    Returns alpha ∈ [0.0, 1.0] where the final midpoint at inference is
+    alpha * gbm_pred + (1 - alpha) * original_estimate.
+    """
+    y = train_df["final_price"].to_numpy()
+    oe = train_df["original_estimate"].to_numpy()
+    kf = KFold(n_splits=cv_folds, shuffle=True, random_state=seed)
+    oof = np.zeros_like(y, dtype=float)
+    for tr, va in kf.split(train_df):
+        fold_pipe = FeaturePipeline()
+        fold_pipe.fit(train_df.iloc[tr])
+        Xt = fold_pipe.transform(train_df.iloc[tr])
+        Xv = fold_pipe.transform(train_df.iloc[va])
+        booster = _train_one(Xt, y[tr], log_target, num_boost_rounds, seed)
+        raw = booster.predict(Xv)
+        oof[va] = np.expm1(raw) if log_target else raw
+    oof = np.clip(oof, 1.0, None)
+
+    # Skip rows where original_estimate is null for the alpha search.
+    mask = ~np.isnan(oe)
+    if mask.sum() == 0:
+        return 1.0
+    best_alpha, best_mape = 1.0, float("inf")
+    for alpha in np.arange(0.0, 1.005, 0.05):
+        blend = alpha * oof[mask] + (1.0 - alpha) * oe[mask]
+        m = float(np.mean(np.abs((blend - y[mask]) / y[mask])))
+        if m < best_mape:
+            best_alpha, best_mape = float(alpha), m
+    return round(best_alpha, 2)
+
+
 def _cv_mape(
     X: pd.DataFrame,
     y: np.ndarray,
@@ -140,6 +179,13 @@ def main() -> None:
         (train_df["estimate_hi"] - train_df["estimate_lo"]).dropna().median()
     )
 
+    # Learn the blend weight between GBM and original_estimate via CV.
+    # Final midpoint = blend_alpha * gbm_pred + (1 - blend_alpha) * original_estimate.
+    # When original_estimate is null at inference, blend_alpha is treated as 1.0.
+    blend_alpha = _learn_blend_alpha(
+        train_df, log_target, args.cv_folds, args.num_boost_rounds, args.seed
+    )
+
     stats = {
         "best_target": best_target,
         "cv_mape": best_cv_mape,
@@ -149,6 +195,7 @@ def main() -> None:
         "n_holdout": len(holdout_df),
         "holdout_job_ids": holdout_df["job_id"].tolist(),
         "median_training_range": median_training_range,
+        "blend_alpha": blend_alpha,
     }
     (args.out / "training_stats.json").write_text(json.dumps(stats, indent=2))
 

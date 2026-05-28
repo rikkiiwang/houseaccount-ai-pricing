@@ -21,6 +21,7 @@ class InferenceEngine:
         model_bundle: dict,
         quantile_models: dict,
         median_training_range: float,
+        blend_alpha: float,
         model_version: str,
     ) -> None:
         self.pipeline = pipeline
@@ -29,6 +30,7 @@ class InferenceEngine:
         self.p10 = quantile_models["p10"]
         self.p90 = quantile_models["p90"]
         self.median_training_range = median_training_range
+        self.blend_alpha = blend_alpha
         self.model_version = model_version
 
     @classmethod
@@ -38,24 +40,48 @@ class InferenceEngine:
         model_bundle = joblib.load(d / "model.pkl")
         quantile_models = joblib.load(d / "quantile_models.pkl")
         stats = json.loads((d / "training_stats.json").read_text())
-        return cls(pipeline, model_bundle, quantile_models, stats["median_training_range"], model_version)
+        return cls(
+            pipeline,
+            model_bundle,
+            quantile_models,
+            stats["median_training_range"],
+            stats.get("blend_alpha", 1.0),
+            model_version,
+        )
 
     def predict(self, req: PredictRequest) -> PredictResponse:
         row = self._request_to_row(req)
         X = self.pipeline.transform(row)
         raw_mid = float(self.booster.predict(X)[0])
-        midpoint = float(np.expm1(raw_mid)) if self.log_target else raw_mid
-        midpoint = max(midpoint, 1.0)
-        lo = float(self.p10.predict(X)[0])
-        hi = float(self.p90.predict(X)[0])
+        gbm_midpoint = float(np.expm1(raw_mid)) if self.log_target else raw_mid
+        gbm_midpoint = max(gbm_midpoint, 1.0)
+        gbm_lo = float(self.p10.predict(X)[0])
+        gbm_hi = float(self.p90.predict(X)[0])
+
+        # Blend with original_estimate when present. GBM alone tends to add noise
+        # around the AI-generated original_estimate baseline; the blend captures
+        # signal where the GBM has it without losing baseline performance.
+        oe = req.original_estimate
+        if oe is not None and oe > 0:
+            alpha = self.blend_alpha
+            midpoint = alpha * gbm_midpoint + (1.0 - alpha) * float(oe)
+            oe_lo = float(req.original_estimate_lo) if req.original_estimate_lo else float(oe) * 0.8
+            oe_hi = float(req.original_estimate_hi) if req.original_estimate_hi else float(oe) * 1.2
+            lo = alpha * gbm_lo + (1.0 - alpha) * oe_lo
+            hi = alpha * gbm_hi + (1.0 - alpha) * oe_hi
+        else:
+            midpoint, lo, hi = gbm_midpoint, gbm_lo, gbm_hi
+
         # Enforce lo <= midpoint <= hi.
         lo = min(lo, midpoint)
         hi = max(hi, midpoint)
         lo = max(lo, 1.0)
 
-        # Confidence v1: width-based score, capped by OOD ceiling.
+        # Confidence v1: width relative to midpoint, capped by OOD ceiling.
+        # Scaling by midpoint normalizes across price scales (plumbing vs remodeling).
+        # Plan 2 replaces this with isotonic calibration on CV residuals.
         width = hi - lo
-        raw_conf = max(0.0, 1.0 - (width / (2.0 * max(self.median_training_range, 1.0))))
+        raw_conf = max(0.0, 1.0 - (width / max(midpoint * 1.5, 1.0)))
         raw_conf = min(raw_conf, 1.0)
 
         cap = ood_ceiling(

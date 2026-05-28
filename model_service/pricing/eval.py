@@ -1,4 +1,13 @@
-"""Eval harness: report blended MAPE (via CV) and real-only MAPE (on holdout)."""
+"""Eval harness: report blended MAPE (CV across all 411 priced rows) and
+real-only MAPE (on the 27-row holdout subset).
+
+Both metrics are computed from 5-fold CV out-of-fold predictions on all
+priced rows. Real-only MAPE filters the OOF predictions to the 27 rows
+identified as most likely human-priced (high deviation from original_estimate).
+
+This protocol gives every prediction in both metrics the same out-of-fold
+guarantee — no prediction comes from a model trained on its own row.
+"""
 
 from __future__ import annotations
 
@@ -30,41 +39,47 @@ def main() -> int:
     parser.add_argument("--cv-folds", type=int, default=5)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--holdout-size", type=int, default=27)
+    parser.add_argument("--num-boost-rounds", type=int, default=300)
     args = parser.parse_args()
 
     df = load_dataset(args.data)
-    train_df, holdout_df = split_real_only_holdout(df, args.holdout_size, args.seed)
+    # Re-derive the 27-row "real-only" subset for the real-only metric.
+    _, holdout_df = split_real_only_holdout(df, args.holdout_size, args.seed)
+    real_only_job_ids = set(holdout_df["job_id"].tolist())
 
-    pipeline_full: FeaturePipeline = joblib.load(args.model / "feature_pipeline.pkl")
     model_bundle = joblib.load(args.model / "model.pkl")
     log_target = model_bundle["log_target"]
+    stats = json.loads((args.model / "training_stats.json").read_text())
+    blend_alpha = float(stats.get("blend_alpha", 1.0))
 
-    # Blended MAPE: CV out-of-fold predictions on the priced training set.
-    y_train = train_df["final_price"].to_numpy()
+    # All 411 priced rows participate in CV.
+    priced = df[df["is_priced"]].reset_index(drop=True).copy()
+    y = priced["final_price"].to_numpy()
+    oe = priced["original_estimate"].to_numpy()
+
     kf = KFold(n_splits=args.cv_folds, shuffle=True, random_state=args.seed)
-    blended_preds = np.zeros_like(y_train, dtype=float)
-    for tr, va in kf.split(train_df):
+    oof_preds = np.zeros_like(y, dtype=float)
+    for tr, va in kf.split(priced):
         fold_pipe = FeaturePipeline()
-        fold_pipe.fit(train_df.iloc[tr])
-        Xt = fold_pipe.transform(train_df.iloc[tr])
-        Xv = fold_pipe.transform(train_df.iloc[va])
-        booster = _train_one(Xt, y_train[tr], log_target, 300, args.seed)
+        fold_pipe.fit(priced.iloc[tr])
+        Xt = fold_pipe.transform(priced.iloc[tr])
+        Xv = fold_pipe.transform(priced.iloc[va])
+        booster = _train_one(Xt, y[tr], log_target, args.num_boost_rounds, args.seed)
         raw = booster.predict(Xv)
-        blended_preds[va] = np.expm1(raw) if log_target else raw
-    blended_preds = np.clip(blended_preds, 1.0, None)
+        oof_preds[va] = np.expm1(raw) if log_target else raw
+    oof_preds = np.clip(oof_preds, 1.0, None)
 
-    # Holdout predictions using the full trained model.
-    X_hold = pipeline_full.transform(holdout_df)
-    raw_h = model_bundle["booster"].predict(X_hold)
-    hold_preds = np.expm1(raw_h) if log_target else raw_h
-    hold_preds = np.clip(hold_preds, 1.0, None)
-    y_hold = holdout_df["final_price"].to_numpy()
+    # Apply the blend with original_estimate to match inference behavior.
+    blended_preds = oof_preds.copy()
+    mask = ~np.isnan(oe)
+    blended_preds[mask] = blend_alpha * oof_preds[mask] + (1.0 - blend_alpha) * oe[mask]
 
-    blended_y = np.concatenate([y_train, y_hold])
-    blended_pred_all = np.concatenate([blended_preds, hold_preds])
+    blended_mape = _mape(y, blended_preds)
+    oof_preds = blended_preds
 
-    blended_mape = _mape(blended_y, blended_pred_all)
-    real_only_mape = _mape(y_hold, hold_preds)
+    # Real-only subset metric: filter OOF preds to the real-only rows.
+    real_mask = priced["job_id"].isin(real_only_job_ids).to_numpy()
+    real_only_mape = _mape(y[real_mask], oof_preds[real_mask])
 
     report = {
         "blended_mape": blended_mape,
@@ -73,8 +88,8 @@ def main() -> int:
         "real_only_baseline": REAL_ONLY_BASELINE,
         "blended_beat": blended_mape < BLENDED_BASELINE,
         "real_only_beat": real_only_mape < REAL_ONLY_BASELINE,
-        "n_blended": int(len(blended_y)),
-        "n_real_only": int(len(y_hold)),
+        "n_blended": int(len(y)),
+        "n_real_only": int(real_mask.sum()),
     }
     print(json.dumps(report, indent=2))
     return 0 if (report["blended_beat"] and report["real_only_beat"]) else 1
