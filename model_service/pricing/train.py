@@ -86,6 +86,7 @@ def _learn_blend_alpha(
     cv_folds: int,
     num_boost_rounds: int,
     seed: int,
+    pipeline_kwargs: dict,
 ) -> float:
     """Find the GBM/original_estimate blend that minimizes CV MAPE.
 
@@ -97,7 +98,7 @@ def _learn_blend_alpha(
     kf = KFold(n_splits=cv_folds, shuffle=True, random_state=seed)
     oof = np.zeros_like(y, dtype=float)
     for tr, va in kf.split(train_df):
-        fold_pipe = FeaturePipeline()
+        fold_pipe = FeaturePipeline(**pipeline_kwargs)
         fold_pipe.fit(train_df.iloc[tr])
         Xt = fold_pipe.transform(train_df.iloc[tr])
         Xv = fold_pipe.transform(train_df.iloc[va])
@@ -147,6 +148,12 @@ def main() -> None:
     parser.add_argument("--num-boost-rounds", type=int, default=300)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--holdout-size", type=int, default=27)
+    parser.add_argument("--use-census", action="store_true")
+    parser.add_argument("--census-parquet", type=Path, default=Path("../data/external/census_acs.parquet"))
+    parser.add_argument("--use-tfidf", action="store_true")
+    parser.add_argument("--tfidf-max-features", type=int, default=200)
+    parser.add_argument("--use-embeddings", action="store_true")
+    parser.add_argument("--embedding-components", type=int, default=32)
     args = parser.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -154,7 +161,15 @@ def main() -> None:
     df = load_dataset(args.data)
     train_df, holdout_df = split_real_only_holdout(df, args.holdout_size, args.seed)
 
-    pipeline = FeaturePipeline()
+    pipeline_kwargs = {
+        "use_census": args.use_census,
+        "census_parquet": args.census_parquet if args.use_census else None,
+        "use_tfidf": args.use_tfidf,
+        "tfidf_max_features": args.tfidf_max_features,
+        "use_embeddings": args.use_embeddings,
+        "embedding_components": args.embedding_components,
+    }
+    pipeline = FeaturePipeline(**pipeline_kwargs)
     X = pipeline.fit_transform(train_df)
     y = train_df["final_price"].to_numpy()
 
@@ -183,7 +198,7 @@ def main() -> None:
     # Final midpoint = blend_alpha * gbm_pred + (1 - blend_alpha) * original_estimate.
     # When original_estimate is null at inference, blend_alpha is treated as 1.0.
     blend_alpha = _learn_blend_alpha(
-        train_df, log_target, args.cv_folds, args.num_boost_rounds, args.seed
+        train_df, log_target, args.cv_folds, args.num_boost_rounds, args.seed, pipeline_kwargs
     )
 
     stats = {
