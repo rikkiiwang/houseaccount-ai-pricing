@@ -1,0 +1,17 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  url: <%= ENV.fetch("DATABASE_URL", nil) %>
+
+development:
+  <<: *default
+  database: houseaccount_pricing_dev
+
+test:
+  <<: *default
+  database: houseaccount_pricing_test
+  url: <%= ENV.fetch("DATABASE_URL", nil)&.gsub("_dev", "_test") %>
+
+production:
+  <<: *default

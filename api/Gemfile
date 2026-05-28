@@ -1,0 +1,17 @@
+source "https://rubygems.org"
+
+ruby "3.3.0"
+
+gem "rails", "~> 7.1.0"
+gem "pg", "~> 1.5"
+gem "puma", "~> 6.4"
+gem "bootsnap", require: false
+gem "faraday", "~> 2.9"
+gem "faraday-net_http", "~> 3.1"
+
+group :development, :test do
+  gem "rspec-rails", "~> 6.1"
+  gem "webmock", "~> 3.20"
+  gem "rubocop", "~> 1.62", require: false
+  gem "debug"
+end
