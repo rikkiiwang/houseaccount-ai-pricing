@@ -3,6 +3,8 @@
 import pandas as pd
 import pytest
 
+pytest.importorskip("sentence_transformers")
+
 
 @pytest.fixture(scope="module")
 def corpus():

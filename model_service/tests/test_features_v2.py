@@ -40,6 +40,7 @@ def test_census_columns_present_when_enabled(data_csv_path):
 
 
 def test_all_enabled_columns_align_fit_and_transform(data_csv_path):
+    pytest.importorskip("sentence_transformers")
     df = load_dataset(data_csv_path)
     priced = df[df["is_priced"]].copy()
     kwargs = dict(use_tfidf=True, tfidf_max_features=50, use_embeddings=True, embedding_components=8)
