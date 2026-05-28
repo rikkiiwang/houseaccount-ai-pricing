@@ -88,28 +88,93 @@ Rails routes `POST /.netlify/functions/pricing-estimate` as a literal path alias
 
 ### Stage 2 — LLM scope features (days 4–6)
 
-**Scope extractor (Claude):**
+**Scope extractor (Claude Haiku):**
 
-Extract structured JSON from `job_description`:
+Category-aware extraction. Mirrors the per-category questionnaires that Thumbtack and Yelp's Request-a-Quote use in their UI — same proven scope signals, captured from free text instead of a form.
+
+Two-layer schema. The extractor always emits **universal fields** plus **category-specific fields** matching the inbound `service_category`. Unknown categories fall through to the default schema.
+
+**Universal fields (always extracted):**
 
 ```json
 {
-  "sqft_estimate": 0,
-  "fixture_count": 0,
-  "complexity_score": 3,
   "urgency_signal": "high|med|low",
   "materials_provided_by_customer": false,
-  "two_story": false
+  "two_story": false,
+  "weekend_or_evening_required": false,
+  "accessibility_concerns": false,
+  "scope_complexity_1_5": 3
 }
 ```
 
-Cached in Postgres by `sha256(description)` to keep training and serving costs flat. One-shot prompt; structured-output mode.
+**Category-specific schemas (top categories — full list in `model_service/pricing/schemas.py`):**
+
+```jsonc
+// plumbing
+{ "fixture_type": "sink|toilet|water_heater|...|other",
+  "problem_type": "install|repair|replace|leak|other",
+  "permit_likely": false }
+
+// electrical
+{ "work_type": "install|repair|upgrade|inspection",
+  "fixture_count": 0,
+  "panel_work_required": false }
+
+// hvac
+{ "system_type": "central|split|window|other",
+  "tonnage_or_btu": null,
+  "work_type": "install|repair|maintenance|replace",
+  "age_years": null }
+
+// indoor-cleaning / exterior-cleaning
+{ "bedroom_count": 0,
+  "bathroom_count": 0,
+  "sqft_estimate": null,
+  "has_pets": false,
+  "deep_clean": false,
+  "move_in_out": false,
+  "frequency": "one_time|recurring",
+  "extras": ["window_interior", "window_exterior", "fridge", "cabinets", "laundry"] }
+
+// handyman
+{ "task_count": 1,
+  "estimated_hours": null,
+  "tools_from_pro": false }
+
+// landscaping-lawn / irrigation
+{ "lot_sqft": null,
+  "work_type": "mow|install|repair|design",
+  "frequency": "one_time|recurring" }
+
+// painting
+{ "surface_type": "interior|exterior",
+  "sqft_or_room_count": null,
+  "ceilings_included": false,
+  "prep_required": false,
+  "paint_provided_by_customer": false }
+
+// pest-control / tick-mosquito-treatment
+{ "pest_type": "string",
+  "treatment_type": "one_time|recurring",
+  "property_sqft": null }
+
+// default (roofing, remodeling, flooring, appliance repair, auto, chimney, exterior, general contractor, moving, pool)
+{ "work_type": "string",
+  "estimated_hours": null,
+  "materials_needed": false }
+```
+
+Cached in Postgres by `sha256(description, service_category)`. One-shot Haiku call with structured-output (tool-use) mode. Default values used for any field the LLM cannot determine — never null-block the pipeline.
+
+**Why category-aware:** A single generic schema (e.g., always asking `sqft_estimate` and `fixture_count`) wastes tokens on fields that don't matter for the category and loses signal on fields that do. The category-specific schemas are the same scope dimensions Thumbtack collects through its questionnaire UI; we capture them from free text. Borrowed pattern, validated by their scale.
 
 **Embeddings:**
 
 Local `sentence-transformers/all-MiniLM-L6-v2` (384-dim, free, deterministic). PCA-reduce to 32-dim using a transform fit on the training corpus to keep the GBM feature count reasonable.
 
-**Retrain GBM v2:** All Stage 1 features + 6 scope fields + 32 embedding dims.
+**Retrain GBM v2:** All Stage 1 features + universal scope fields (6) + category-specific fields (variable, one-hot/numeric per schema above; ~5-10 per request) + 32 embedding dims. The GBM handles category × feature interactions natively, so no separate model per category is needed.
+
+**Optional layer — deterministic adders for sparse categories:** For any service category with fewer than ~20 priced training rows (auto, chimney, pool, moving in our dataset), the GBM cannot reliably learn coefficients. For those categories we apply hand-tuned multiplicative adders on top of `original_estimate` based on extracted scope (e.g., `+30% if two_story`, `+50% if deep_clean`). This is Handy's "extras as deterministic adders" pattern. Coefficients written to `model_service/pricing/adders.yml`, version-controlled, applied only when category data density falls below threshold. Day 7 polish — not v1.
 
 ### Stage 3 — RAG-LLM pricer + stacked blend (days 7–9)
 
@@ -122,6 +187,10 @@ Local `sentence-transformers/all-MiniLM-L6-v2` (384-dim, free, deterministic). P
 **Day 10:** Polish, demo video, AI_USAGE.md, modeling_approach.md, README onboarding test (timer + new engineer), submission.
 
 ## 4. Confidence Calibration & OOD Detection
+
+### Why confidence matters as a product signal
+
+A scan of TaskRabbit, Thumbtack, Angi, Handy, and Porch shows none of them expose model confidence to either side of the marketplace. They either hide variance under a single "fixed price" (Angi/Handy) or punt to an auction of provider quotes (Thumbtack/Yelp). HouseAccount's `confidence` field is therefore both a calibration concern **and** a product differentiator — it gives the downstream booking layer a routing signal: high confidence → display as a single fixed price (Angi-style); medium confidence → display as a range; low confidence → drop into "we'll confirm onsite / request quote" mode (Yelp-style). Our job in this spec is to make the number trustworthy enough to act on.
 
 Final `confidence` is `min(calibrated_value, ood_ceiling)`.
 
@@ -344,6 +413,8 @@ Maintained as we go, not post-hoc.
 | RAG pricer too slow for 2s budget | Skip RAG when GBM confidence is high; cache by `(category, zip, description_hash)`; consider Claude Haiku for the pricer if Opus is too slow |
 | Census ACS join misses some ZIPs | Fall back to state-level mean; flag as a feature so the GBM can downweight |
 | Style guide compliance drift | Run rubocop with the HouseAccount config from day 1 in CI |
+| Category-specific schema drift; new categories added | Schemas live in `model_service/pricing/schemas.py`; unknown categories fall through to default schema; OOD ceiling caps confidence so new categories never appear "confident" until added explicitly |
+| LLM extracts category-specific fields with wrong type/enum | Pydantic models per schema; coerce on read; drop the field and default-impute if validation fails (don't refuse the request) |
 
 ## 14. Open Questions (to resolve during implementation, not blocking)
 
