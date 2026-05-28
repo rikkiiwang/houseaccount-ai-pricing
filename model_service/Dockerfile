@@ -1,0 +1,24 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# System deps for lightgbm
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 build-essential \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml ./
+COPY pricing ./pricing
+RUN pip install -e ".[dev]"
+
+# Artifacts mounted at /app/artifacts via docker-compose volume.
+ENV PRICING_ARTIFACT_DIR=/app/artifacts \
+    MODEL_VERSION=rikki-pricing-v0.1.0
+
+EXPOSE 8001
+
+CMD ["uvicorn", "pricing.api:app", "--host", "0.0.0.0", "--port", "8001"]
