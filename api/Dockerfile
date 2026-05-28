@@ -1,4 +1,4 @@
-FROM ruby:3.3-slim
+FROM ruby:3.3.0-slim
 
 ENV BUNDLE_PATH=/usr/local/bundle \
     BUNDLE_JOBS=4

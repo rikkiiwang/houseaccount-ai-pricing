@@ -24,6 +24,20 @@ class ModelClient
   rescue Faraday::TimeoutError => e
     raise Timeout, e.message
   rescue Faraday::ConnectionFailed => e
+    # Some adapters surface an open/read timeout as ConnectionFailed wrapping a
+    # Net/Timeout error; classify those as Timeout, real connection drops as ServerError.
+    raise Timeout, e.message if timeout_cause?(e)
     raise ServerError, e.message
+  end
+
+  private
+
+  def timeout_cause?(error)
+    # NB: bare `Timeout` here would resolve to ModelClient::Timeout, so fully-qualify.
+    cause = error.respond_to?(:wrapped_exception) ? error.wrapped_exception : nil
+    cause ||= error.cause
+    cause.is_a?(::Timeout::Error) ||
+      (defined?(Net::OpenTimeout) && cause.is_a?(Net::OpenTimeout)) ||
+      (defined?(Net::ReadTimeout) && cause.is_a?(Net::ReadTimeout))
   end
 end
