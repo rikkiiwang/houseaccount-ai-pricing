@@ -4,7 +4,7 @@
 
 **Goal:** Close the brief's end-to-end requirement — "booking input in, price estimate out, posted to the staging endpoint" — by adding an HMAC-authenticated HouseAccount staging client, a submission orchestration that posts our estimate to `POST /api/bookings`, a lean production image, Fly.io deploy config, and the remaining submission deliverables (DEPLOYMENT.md, modeling_approach.md, demo script, AI_USAGE reflection).
 
-**Architecture:** A new Rails service `StagingClient` signs requests with HMAC-SHA256 (`App-Name`/`App-Timestamp`/`App-Signature`) and POSTs to the HouseAccount staging API. A `StagingSubmission` service maps a pricing request + our model's estimate into the staging booking shape (`{name, zip, phone, summary}`), embedding the estimate in `summary` since the booking schema has no price field. A rake task wires booking-in → model → staging together for the live demo. Deployment uses two Fly apps (public Ruby API + internal Python model) reachable over Fly private networking. The production model image drops torch by moving `sentence-transformers` to an optional extra (the shipped model is TF-IDF only).
+**Architecture:** A new Rails service `StagingClient` signs requests with HMAC-SHA256 (`App-Name`/`App-Timestamp`/`App-Signature`) and POSTs to the HouseAccount staging API. A `StagingSubmission` service maps a pricing request + our model's estimate into the staging booking shape `{name, zip, phone, summary, estimate: {minimum, maximum}}` — the booking endpoint has a **native optional `estimate` object**, so our `estimate_lo`/`estimate_hi` map directly to `estimate.minimum`/`estimate.maximum` (no need to cram numbers into `summary`). A rake task wires booking-in → model → staging together for the live demo. Deployment uses two Fly apps (public Ruby API + internal Python model) reachable over Fly private networking. The production model image drops torch by moving `sentence-transformers` to an optional extra (the shipped model is TF-IDF only).
 
 **Tech Stack:** Adds no new runtime libraries — HMAC uses Ruby stdlib `OpenSSL`/`Time`. Fly.io for hosting. Existing Faraday, RSpec, WebMock, pytest.
 
@@ -14,10 +14,13 @@
 - `HOUSEACCOUNT_SIGNING_SECRET=<provided>` (also reused as `GAUNTLET_PRICING_SECRET`)
 
 **Staging API contract (from `https://pro.houseparty.dev/api/reference`):**
+- This reference documents how an **external app (us, app `gauntlet`) calls the HouseAccount server**. We are the client; they are the server.
 - `POST /api/bookings`, `Content-Type: application/json`, HTTPS only.
-- Headers: `App-Name`, `App-Timestamp` (UNIX seconds), `App-Signature` = HMAC-SHA256 hexdigest of `"{App-Timestamp}.{raw_json_body}"` keyed by the signing secret.
-- Body: `{ "name": str, "zip": str(5-digit), "phone": str(10-digit), "summary": str }`.
+- Headers: `App-Name`, `App-Timestamp` (UNIX seconds), `App-Signature` = HMAC-SHA256 hexdigest of `"{App-Timestamp}.{raw_json_body}"` keyed by the signing secret. The secret never leaves our process — only the derived signature is sent; the server recomputes it to verify origin + integrity + (via timestamp) anti-replay.
+- Required body: `{ "name": str, "zip": str(5-digit), "phone": str(10-digit), "summary": str }`.
+- **Optional `estimate` object**: `{ "minimum": number(USD), "maximum": number(USD), "quote_count": int }` — this is where our price estimate goes.
 - Returns a `Booking` object on success; `400/401/404/5xx` on error.
+- Other endpoints exist (`PUT /api/bookings/{id}`, `/api/bookings/{id}/messages`, `/api/nominations/{id}/{messages,match,fulfillment}`) for the downstream match/fulfillment flow; out of scope for the pricing capstone (we only create a booking carrying our estimate). Exact `estimate` field names to be confirmed against the live reference / Claudio.
 
 **Scope boundary:** This plan delivers the staging integration (unit + mocked-integration tested), the deploy config + docs, and the submission paperwork. It does NOT include the LLM layer (Plan 3, needs `ANTHROPIC_API_KEY`). The live Fly deploy and the live staging POST are documented manual steps (require a Fly login and a real network call); everything else is automated and tested with mocks.
 
@@ -285,17 +288,18 @@ RSpec.describe StagingSubmission do
       expect(booking["name"]).to include("abc")
     end
 
-    it "embeds the estimate range, midpoint, and confidence in the summary" do
-      expect(booking["summary"]).to include("Plumbing")
-      expect(booking["summary"]).to include("1450")
-      expect(booking["summary"]).to include("2200")
-      expect(booking["summary"]).to include("1825")
-      expect(booking["summary"]).to include("0.78")
-      expect(booking["summary"]).to include("50-gallon gas water heater")
+    it "maps estimate_lo/hi to the native estimate object" do
+      expect(booking["estimate"]).to eq({ "minimum" => 1450.0, "maximum" => 2200.0 })
     end
 
-    it "produces only the four staging fields" do
-      expect(booking.keys).to match_array(%w[name zip phone summary])
+    it "puts the job description (and confidence note) in summary" do
+      expect(booking["summary"]).to include("Plumbing")
+      expect(booking["summary"]).to include("50-gallon gas water heater")
+      expect(booking["summary"]).to include("0.78")  # confidence carried as a note
+    end
+
+    it "produces the four required fields plus the estimate object" do
+      expect(booking.keys).to match_array(%w[name zip phone summary estimate])
     end
   end
 end
@@ -310,11 +314,13 @@ Expected: `NameError: uninitialized constant StagingSubmission`.
 
 ```ruby
 # Maps an internal pricing request + our model's estimate into the HouseAccount
-# staging booking shape { name, zip, phone, summary }.
+# staging booking shape { name, zip, phone, summary, estimate: {minimum, maximum} }.
 #
-# The booking schema has no price field, so the estimate is embedded in `summary`.
+# The booking endpoint has a native optional `estimate` object, so estimate_lo/hi map
+# directly to estimate.minimum/maximum. The midpoint, confidence, and model_version
+# (which the estimate object doesn't carry) ride along in `summary` for traceability.
 # Name/phone are placeholders: the training data is PII-stripped, and the staging
-# endpoint only requires the fields be present and well-formed.
+# endpoint only requires those fields be present and well-formed.
 class StagingSubmission
   PLACEHOLDER_PHONE = "5125550100".freeze
 
@@ -325,8 +331,7 @@ class StagingSubmission
 
     summary = [
       "#{category}#{subtype ? " / #{subtype}" : ""}: #{description}",
-      "AI estimate: $#{fmt(estimate["estimate_lo"])}–$#{fmt(estimate["estimate_hi"])} " \
-        "(midpoint $#{fmt(estimate["estimate_midpoint"])}, confidence #{estimate["confidence"]})",
+      "AI midpoint $#{fmt(estimate["estimate_midpoint"])}, confidence #{estimate["confidence"]}",
       "model_version: #{estimate["model_version"]}"
     ].join(" | ")
 
@@ -334,7 +339,11 @@ class StagingSubmission
       "name" => "Pricing Demo #{request_payload["job_id"]}",
       "zip" => request_payload["zip_code"].to_s,
       "phone" => PLACEHOLDER_PHONE,
-      "summary" => summary
+      "summary" => summary,
+      "estimate" => {
+        "minimum" => estimate["estimate_lo"].to_f,
+        "maximum" => estimate["estimate_hi"].to_f
+      }
     }
   end
 
