@@ -86,6 +86,8 @@ Rails routes `POST /.netlify/functions/pricing-estimate` as a literal path alias
 
 **Training set:** 411 priced rows (have `final_price`). The other 1,021 rows are reserved for unsupervised use (TF-IDF fit, embedding corpus) only.
 
+**Blend-with-baseline (added during Plan 1 implementation):** With Stage-1 features alone, the GBM's MAPE is ~12% — worse than just echoing `original_estimate` (the 11.6% baseline). The training pipeline therefore learns a single scalar `blend_alpha ∈ [0, 1]` via CV grid search that minimizes MAPE of `alpha * gbm_pred + (1 - alpha) * original_estimate`. Inference applies this blend whenever `original_estimate` is present in the request (so the lo/hi/midpoint blend toward baseline by `(1 - alpha)`), guaranteeing we never lose to baseline by more than the slack the blend introduces. Empirically lands at alpha ≈ 0.45 on this dataset, dropping blended MAPE to 11.02%. Plan 2 will replace this with the stacked meta-learner that also includes LLM-derived features.
+
 ### Stage 2 — LLM scope features (days 4–6)
 
 **Scope extractor (Claude Haiku):**
