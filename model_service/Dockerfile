@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 build-essential \
  && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml ./
+COPY pyproject.toml Makefile ./
 COPY pricing ./pricing
 RUN pip install -e ".[dev]"
 

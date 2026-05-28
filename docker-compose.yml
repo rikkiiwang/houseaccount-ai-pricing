@@ -19,7 +19,8 @@ services:
       PRICING_ARTIFACT_DIR: /app/artifacts
     volumes:
       - ./model_service/artifacts:/app/artifacts
-      - ./data:/app/data:ro
+      # Mounted at /data so the code's ../data/... paths resolve from WORKDIR /app.
+      - ./data:/data:ro
     ports:
       - "8001:8001"
     healthcheck:

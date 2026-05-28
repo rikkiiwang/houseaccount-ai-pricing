@@ -73,6 +73,13 @@ midpoint, confidence, and `model_version` noted in `summary`. For example:
 Two apps: a public Ruby API (`houseaccount-pricing-api`) and an internal-only Python
 model service (`houseaccount-pricing-model`) reachable over Fly private networking.
 
+Install + log in first:
+
+```bash
+brew install flyctl        # or: curl -L https://fly.io/install.sh | sh
+fly auth login
+```
+
 ### 1. Train and bake the model
 
 ```bash
@@ -98,9 +105,12 @@ fly launch --no-deploy --copy-config --name houseaccount-pricing-api
 fly postgres create --name houseaccount-pricing-db --region iad
 fly postgres attach houseaccount-pricing-db --app houseaccount-pricing-api   # sets DATABASE_URL
 
+# SECRET_KEY_BASE is REQUIRED — Rails refuses to boot in production without it
+# (this app has no credentials.yml.enc / master.key, so it must come from ENV).
 fly secrets set --app houseaccount-pricing-api \
   GAUNTLET_PRICING_SECRET="<signing-secret>" \
-  HOUSEACCOUNT_SIGNING_SECRET="<signing-secret>"
+  HOUSEACCOUNT_SIGNING_SECRET="<signing-secret>" \
+  SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'puts SecureRandom.hex(64)')"
 
 fly deploy
 fly ssh console --app houseaccount-pricing-api -C "bundle exec rake db:migrate"
@@ -124,6 +134,7 @@ Never commit secrets. `.env` is gitignored. In production, secrets live in
 | --- | --- | --- |
 | `GAUNTLET_PRICING_SECRET` | API bearer auth on our endpoint | HouseAccount signing secret |
 | `HOUSEACCOUNT_SIGNING_SECRET` | HMAC signing of staging calls | HouseAccount signing secret |
+| `SECRET_KEY_BASE` | Rails production boot (required) | `ruby -rsecurerandom -e 'puts SecureRandom.hex(64)'` |
 | `DATABASE_URL` | predictions audit log | Fly Postgres attach |
 | `CENSUS_API_KEY` (optional) | Census features | api.census.gov/data/key_signup.html |
 | `ANTHROPIC_API_KEY` (optional, Plan 3) | LLM scope + RAG | Anthropic console |
