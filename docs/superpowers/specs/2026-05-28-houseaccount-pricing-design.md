@@ -176,6 +176,8 @@ Local `sentence-transformers/all-MiniLM-L6-v2` (384-dim, free, deterministic). P
 
 **Retrain GBM v2:** All Stage 1 features + universal scope fields (6) + category-specific fields (variable, one-hot/numeric per schema above; ~5-10 per request) + 32 embedding dims. The GBM handles category × feature interactions natively, so no separate model per category is needed.
 
+> **Implementation status (v0.2.0, Plan 2).** The credential-free portion of Stage 2 shipped: TF-IDF over `job_description`, sentence-transformer embeddings (builder built, RAG-reused), Census ACS join (opt-in via free `CENSUS_API_KEY`), and isotonic confidence calibration. Ablation on this dataset: TF-IDF improved blended MAPE (0.1102 → 0.1090), embeddings slightly worsened it, so **only TF-IDF is enabled in the shipped GBM** while the embedding builder is retained for Plan 3's RAG retriever. The **LLM scope extractor** (the per-category schemas above) is deferred to Plan 3 because it needs `ANTHROPIC_API_KEY`. Final v0.2.0: blended MAPE 10.90%, real-only 17.96%.
+
 **Optional layer — deterministic adders for sparse categories:** For any service category with fewer than ~20 priced training rows (auto, chimney, pool, moving in our dataset), the GBM cannot reliably learn coefficients. For those categories we apply hand-tuned multiplicative adders on top of `original_estimate` based on extracted scope (e.g., `+30% if two_story`, `+50% if deep_clean`). This is Handy's "extras as deterministic adders" pattern. Coefficients written to `model_service/pricing/adders.yml`, version-controlled, applied only when category data density falls below threshold. Day 7 polish — not v1.
 
 ### Stage 3 — RAG-LLM pricer + stacked blend (days 7–9)

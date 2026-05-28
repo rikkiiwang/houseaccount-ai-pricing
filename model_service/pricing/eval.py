@@ -40,6 +40,12 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--holdout-size", type=int, default=27)
     parser.add_argument("--num-boost-rounds", type=int, default=300)
+    parser.add_argument("--use-census", action="store_true")
+    parser.add_argument("--census-parquet", type=Path, default=Path("../data/external/census_acs.parquet"))
+    parser.add_argument("--use-tfidf", action="store_true")
+    parser.add_argument("--tfidf-max-features", type=int, default=200)
+    parser.add_argument("--use-embeddings", action="store_true")
+    parser.add_argument("--embedding-components", type=int, default=32)
     args = parser.parse_args()
 
     df = load_dataset(args.data)
@@ -60,7 +66,14 @@ def main() -> int:
     kf = KFold(n_splits=args.cv_folds, shuffle=True, random_state=args.seed)
     oof_preds = np.zeros_like(y, dtype=float)
     for tr, va in kf.split(priced):
-        fold_pipe = FeaturePipeline()
+        fold_pipe = FeaturePipeline(
+            use_census=args.use_census,
+            census_parquet=args.census_parquet if args.use_census else None,
+            use_tfidf=args.use_tfidf,
+            tfidf_max_features=args.tfidf_max_features,
+            use_embeddings=args.use_embeddings,
+            embedding_components=args.embedding_components,
+        )
         fold_pipe.fit(priced.iloc[tr])
         Xt = fold_pipe.transform(priced.iloc[tr])
         Xv = fold_pipe.transform(priced.iloc[va])
