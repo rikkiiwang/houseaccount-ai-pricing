@@ -182,6 +182,16 @@ Local `sentence-transformers/all-MiniLM-L6-v2` (384-dim, free, deterministic). P
 
 ### Stage 3 — RAG-LLM pricer + stacked blend (days 7–9)
 
+> **Implementation status (v0.3.0, Plan 3).** All Stage 2/3 LLM components shipped as tested,
+> reusable code: per-category scope extraction (Haiku, live over all 411 priced rows), kNN
+> retriever over MiniLM embeddings, RAG pricer, and stacking meta-learner — 63 unit tests, all
+> behind a mockable `LLMClient`. **Ablation verdict: the LLM layer does not improve the metric on
+> this dataset, so it is NOT in the shipped predictor.** Scope-as-feature: 0.1090 → 0.1095 blended
+> (no gain). RAG-as-pricer: 0.7315 standalone MAPE; the stacking meta-learner zeroed its
+> coefficient (`[gbm 0.149, rag 0.000, oe 0.873]`). The shipped model remains the v0.2.0 TF-IDF +
+> baseline-blend at blended 10.90% / real-only 17.96%. With a larger labeled set or a pricer that
+> also consumes `original_estimate`, RAG could plausibly contribute; left as documented future work.
+
 **Retriever:** Embed the inbound `job_description`, retrieve top-k=8 nearest priced training jobs in the same `service_category` (or across categories if the category is OOD). Return job_description, final_price, ZIP, deadline of each.
 
 **RAG pricer:** Claude prompt with the booking + retrieved comparables; ask for `{midpoint, lo, hi, confidence, one_sentence_reasoning}`. Structured output.
