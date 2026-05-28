@@ -668,6 +668,19 @@ docker-compose run --rm \
 ```
 
 Expected output: the estimate, the booking body sent, and the staging `Booking` response.
+The posted booking carries the price in the native `estimate` object —
+`estimate.minimum` = `estimate_lo`, `estimate.maximum` = `estimate_hi` — with the
+midpoint, confidence, and `model_version` noted in `summary`. For example:
+
+```json
+{
+  "name": "Pricing Demo demo-1",
+  "zip": "78704",
+  "phone": "5125550100",
+  "summary": "Plumbing: 50-gallon gas water heater stopped working | AI midpoint $1825, confidence 0.78 | model_version: rikki-pricing-v0.2.0",
+  "estimate": { "minimum": 1450.0, "maximum": 2200.0 }
+}
+```
 
 ## Fly.io
 
@@ -850,7 +863,8 @@ A storyboard for the walkthrough video. Record screen + voiceover.
 ## 4. Staging integration (45s)
 - Show `booking.json`.
 - `rails 'staging:submit[booking.json]'`
-- Point at the output: estimate computed → booking body (estimate embedded in summary)
+- Point at the output: estimate computed → booking body (price in the native
+  `estimate` object, `minimum`/`maximum` = lo/hi; midpoint+confidence noted in `summary`)
   → HMAC-signed POST to pro.houseparty.dev/api/bookings → staging Booking response.
 
 ## 5. Confidence + OOD + tests (30s)
@@ -902,7 +916,7 @@ git tag -a v0.4.0 -m "Plan 4: staging integration (HMAC) + Fly deploy config + s
 ## Plan exit criteria checklist
 
 - [x] `StagingClient` signs requests with HMAC-SHA256 and the documented headers; unit-tested.
-- [x] `StagingSubmission` maps a pricing request + estimate into `{name, zip, phone, summary}`.
+- [x] `StagingSubmission` maps a pricing request + estimate into `{name, zip, phone, summary, estimate: {minimum, maximum}}`.
 - [x] Rake task wires booking-in → model → staging; end-to-end mocked integration test green.
 - [x] Production model image is lean (torch/sentence-transformers moved to an optional extra).
 - [x] Fly.io config for two apps (public API + internal model) with health checks; valid TOML.
@@ -917,7 +931,7 @@ git tag -a v0.4.0 -m "Plan 4: staging integration (HMAC) + Fly deploy config + s
 | `fly deploy` of both apps | Requires a Fly.io login + account |
 | Live POST to `pro.houseparty.dev/api/bookings` | Real network call to HouseAccount staging; run once for the demo |
 | Recording the demo video | Per DEMO.md storyboard |
-| Confirm with Claudio: does the estimate belong in `summary`, or is there a dedicated flow? | Booking schema has no price field; our interpretation embeds it in `summary` |
+| Confirm with Claudio: exact field names of the `estimate` object (`minimum`/`maximum`/`quote_count`) | Names taken from the reference's parsed summary, not a verbatim quote — confirm against the live doc before the demo |
 
 ## What remains (Plan 3, deferred — needs `ANTHROPIC_API_KEY`)
 
