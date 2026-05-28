@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pricing"
+version = "0.1.0"
+description = "HouseAccount AI pricing model service"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.111.0",
+  "uvicorn[standard]==0.30.1",
+  "pydantic==2.7.1",
+  "pandas==2.2.2",
+  "numpy==1.26.4",
+  "scikit-learn==1.5.0",
+  "lightgbm==4.3.0",
+  "joblib==1.4.2",
+  "python-dotenv==1.0.1",
+  "httpx==0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==8.2.1",
+  "pytest-asyncio==0.23.7",
+  "ruff==0.4.4",
+]
+
+[tool.setuptools.packages.find]
+include = ["pricing*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
