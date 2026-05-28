@@ -1,14 +1,16 @@
-"""Stage-1 feature pipeline: category one-hot, subtype target-encoding,
-deadline ordinal, booking_month cyclical, original_estimate features.
+"""Feature pipeline: base Stage-1 features plus optional, ablatable sub-builders
+(Census demographics, TF-IDF, sentence embeddings).
 
-No external data, no embeddings, no TF-IDF. Those are added in later plans.
+Each sub-builder exposes fit(df) / transform(df) -> DataFrame / feature_names_.
+The pipeline concatenates base features then each enabled sub-builder's output,
+in a fixed order, and locks the full column order at fit time.
 """
 
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 DEADLINE_ORDINAL: dict[str, int] = {
@@ -35,66 +37,50 @@ def _booking_month_to_int(value: object) -> int | None:
 
 
 class FeaturePipeline:
-    """Fit-and-transform stateful pipeline for Stage-1 features."""
+    """Composes base Stage-1 features with optional sub-builders."""
 
-    def __init__(self, target_encoding_smoothing: float = 10.0) -> None:
+    def __init__(
+        self,
+        target_encoding_smoothing: float = 10.0,
+        use_census: bool = False,
+        census_parquet: str | Path | None = None,
+        use_tfidf: bool = False,
+        tfidf_max_features: int = 200,
+        use_embeddings: bool = False,
+        embedding_components: int = 32,
+    ) -> None:
         self.smoothing = target_encoding_smoothing
+        self.use_census = use_census
+        self.census_parquet = census_parquet
+        self.use_tfidf = use_tfidf
+        self.tfidf_max_features = tfidf_max_features
+        self.use_embeddings = use_embeddings
+        self.embedding_components = embedding_components
+
+        # Base state
         self.categories_: list[str] = []
         self.subtype_means_: dict[str, float] = {}
         self.global_mean_: float = 0.0
+        self.base_feature_names_: list[str] = []
+
+        # Sub-builders (constructed at fit)
+        self.census_ = None
+        self.tfidf_ = None
+        self.embeddings_ = None
+
         self.feature_names_: list[str] = []
 
-    def fit(self, df: pd.DataFrame) -> FeaturePipeline:
+    # ----- base features -----
+
+    def _fit_base(self, df: pd.DataFrame) -> None:
         self.global_mean_ = float(df["final_price"].mean())
         self.categories_ = sorted(df["service_category_norm"].dropna().unique().tolist())
-
-        # Target-encode subtype with smoothing (Bayesian).
         grouped = df.groupby("service_subtype")["final_price"].agg(["mean", "count"])
         smoothed = (grouped["mean"] * grouped["count"] + self.global_mean_ * self.smoothing) / (
             grouped["count"] + self.smoothing
         )
         self.subtype_means_ = smoothed.to_dict()
-
-        # Lock the feature column order.
-        self.feature_names_ = self._compose_feature_names()
-        return self
-
-    def transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        out = pd.DataFrame(index=df.index)
-
-        # Category one-hot
-        for cat in self.categories_:
-            out[f"cat__{cat}"] = (df["service_category_norm"] == cat).astype(int)
-
-        # Subtype target-encoded (fallback to global mean for unknown subtypes)
-        out["subtype_te"] = df["service_subtype"].map(self.subtype_means_).fillna(self.global_mean_)
-
-        # Deadline ordinal
-        out["deadline_ordinal"] = df["deadline"].map(_deadline_to_ordinal).fillna(0).astype(int)
-
-        # Booking month cyclical
-        months = df["booking_month"].map(_booking_month_to_int)
-        out["month_sin"] = months.map(lambda m: math.sin(2 * math.pi * (m or 1) / 12)).astype(float)
-        out["month_cos"] = months.map(lambda m: math.cos(2 * math.pi * (m or 1) / 12)).astype(float)
-
-        # Original estimate (impute + flag)
-        oe = df["original_estimate"]
-        oe_lo = df.get("estimate_lo", pd.Series(index=df.index, dtype=float))
-        oe_hi = df.get("estimate_hi", pd.Series(index=df.index, dtype=float))
-        out["original_estimate_missing"] = oe.isna().astype(int)
-        out["original_estimate"] = oe.fillna(0.0).astype(float)
-        out["original_estimate_lo"] = oe_lo.fillna(0.0).astype(float)
-        out["original_estimate_hi"] = oe_hi.fillna(0.0).astype(float)
-
-        # Reorder columns to fit-time order.
-        return out[self.feature_names_]
-
-    def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        return self.fit(df).transform(df)
-
-    def _compose_feature_names(self) -> list[str]:
-        cols = [f"cat__{c}" for c in self.categories_]
-        cols += [
+        self.base_feature_names_ = [f"cat__{c}" for c in self.categories_] + [
             "subtype_te",
             "deadline_ordinal",
             "month_sin",
@@ -104,4 +90,64 @@ class FeaturePipeline:
             "original_estimate_lo",
             "original_estimate_hi",
         ]
-        return cols
+
+    def _transform_base(self, df: pd.DataFrame) -> pd.DataFrame:
+        out = pd.DataFrame(index=df.index)
+        for cat in self.categories_:
+            out[f"cat__{cat}"] = (df["service_category_norm"] == cat).astype(int)
+        out["subtype_te"] = df["service_subtype"].map(self.subtype_means_).fillna(self.global_mean_)
+        out["deadline_ordinal"] = df["deadline"].map(_deadline_to_ordinal).fillna(0).astype(int)
+        months = df["booking_month"].map(_booking_month_to_int)
+        out["month_sin"] = months.map(lambda m: math.sin(2 * math.pi * (m or 1) / 12)).astype(float)
+        out["month_cos"] = months.map(lambda m: math.cos(2 * math.pi * (m or 1) / 12)).astype(float)
+        oe = pd.to_numeric(df["original_estimate"], errors="coerce")
+        oe_lo = pd.to_numeric(df.get("estimate_lo", pd.Series(index=df.index, dtype=float)), errors="coerce")
+        oe_hi = pd.to_numeric(df.get("estimate_hi", pd.Series(index=df.index, dtype=float)), errors="coerce")
+        out["original_estimate_missing"] = oe.isna().astype(int)
+        out["original_estimate"] = oe.fillna(0.0).astype(float)
+        out["original_estimate_lo"] = oe_lo.fillna(0.0).astype(float)
+        out["original_estimate_hi"] = oe_hi.fillna(0.0).astype(float)
+        return out[self.base_feature_names_]
+
+    # ----- composition -----
+
+    def fit(self, df: pd.DataFrame) -> "FeaturePipeline":
+        self._fit_base(df)
+        names = list(self.base_feature_names_)
+
+        if self.use_census:
+            from pricing.external.census import CensusFeatures
+
+            if self.census_parquet is None:
+                raise ValueError("use_census=True requires census_parquet path")
+            self.census_ = CensusFeatures.from_parquet(self.census_parquet)
+            names += self.census_.feature_names_
+
+        if self.use_tfidf:
+            from pricing.text.tfidf import TfidfFeatures
+
+            self.tfidf_ = TfidfFeatures(max_features=self.tfidf_max_features).fit(df)
+            names += self.tfidf_.feature_names_
+
+        if self.use_embeddings:
+            from pricing.text.embeddings import EmbeddingFeatures
+
+            self.embeddings_ = EmbeddingFeatures(n_components=self.embedding_components).fit(df)
+            names += self.embeddings_.feature_names_
+
+        self.feature_names_ = names
+        return self
+
+    def transform(self, df: pd.DataFrame) -> pd.DataFrame:
+        parts = [self._transform_base(df)]
+        if self.census_ is not None:
+            parts.append(self.census_.transform(df))
+        if self.tfidf_ is not None:
+            parts.append(self.tfidf_.transform(df))
+        if self.embeddings_ is not None:
+            parts.append(self.embeddings_.transform(df))
+        out = pd.concat(parts, axis=1)
+        return out[self.feature_names_]
+
+    def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
+        return self.fit(df).transform(df)
