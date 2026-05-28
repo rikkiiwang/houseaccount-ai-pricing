@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: houseaccount_pricing_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  model:
+    build:
+      context: ./model_service
+      dockerfile: Dockerfile
+    environment:
+      MODEL_VERSION: ${MODEL_VERSION:-rikki-pricing-v0.1.0}
+      PRICING_ARTIFACT_DIR: /app/artifacts
+    volumes:
+      - ./model_service/artifacts:/app/artifacts
+      - ./data:/app/data:ro
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    environment:
+      RAILS_ENV: development
+      GAUNTLET_PRICING_SECRET: ${GAUNTLET_PRICING_SECRET}
+      MODEL_VERSION: ${MODEL_VERSION:-rikki-pricing-v0.1.0}
+      MODEL_SERVICE_URL: http://model:8001
+      DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@db:5432/houseaccount_pricing_dev}
+    depends_on:
+      db:
+        condition: service_started
+      model:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
