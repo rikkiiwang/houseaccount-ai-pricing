@@ -48,6 +48,8 @@ class FeaturePipeline:
         tfidf_max_features: int = 200,
         use_embeddings: bool = False,
         embedding_components: int = 32,
+        use_scope: bool = False,
+        scope_cache_path: str | Path | None = None,
     ) -> None:
         self.smoothing = target_encoding_smoothing
         self.use_census = use_census
@@ -56,6 +58,8 @@ class FeaturePipeline:
         self.tfidf_max_features = tfidf_max_features
         self.use_embeddings = use_embeddings
         self.embedding_components = embedding_components
+        self.use_scope = use_scope
+        self.scope_cache_path = scope_cache_path
 
         # Base state
         self.categories_: list[str] = []
@@ -67,6 +71,7 @@ class FeaturePipeline:
         self.census_ = None
         self.tfidf_ = None
         self.embeddings_ = None
+        self.scope_ = None
 
         self.feature_names_: list[str] = []
 
@@ -135,6 +140,14 @@ class FeaturePipeline:
             self.embeddings_ = EmbeddingFeatures(n_components=self.embedding_components).fit(df)
             names += self.embeddings_.feature_names_
 
+        if self.use_scope:
+            from pricing.scope.features import ScopeFeatures
+
+            if self.scope_cache_path is None:
+                raise ValueError("use_scope=True requires scope_cache_path")
+            self.scope_ = ScopeFeatures(self.scope_cache_path).fit(df)
+            names += self.scope_.feature_names_
+
         self.feature_names_ = names
         return self
 
@@ -146,6 +159,8 @@ class FeaturePipeline:
             parts.append(self.tfidf_.transform(df))
         if self.embeddings_ is not None:
             parts.append(self.embeddings_.transform(df))
+        if self.scope_ is not None:
+            parts.append(self.scope_.transform(df))
         out = pd.concat(parts, axis=1)
         return out[self.feature_names_]
 
