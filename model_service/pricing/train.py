@@ -186,6 +186,8 @@ def main() -> None:
     parser.add_argument("--tfidf-max-features", type=int, default=200)
     parser.add_argument("--use-embeddings", action="store_true")
     parser.add_argument("--embedding-components", type=int, default=32)
+    parser.add_argument("--use-scope", action="store_true")
+    parser.add_argument("--scope-cache-path", type=Path, default=Path("../data/external/scope_extractions.json"))
     args = parser.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -200,6 +202,8 @@ def main() -> None:
         "tfidf_max_features": args.tfidf_max_features,
         "use_embeddings": args.use_embeddings,
         "embedding_components": args.embedding_components,
+        "use_scope": args.use_scope,
+        "scope_cache_path": args.scope_cache_path if args.use_scope else None,
     }
     pipeline = FeaturePipeline(**pipeline_kwargs)
     X = pipeline.fit_transform(train_df)

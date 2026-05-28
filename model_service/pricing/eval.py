@@ -46,6 +46,8 @@ def main() -> int:
     parser.add_argument("--tfidf-max-features", type=int, default=200)
     parser.add_argument("--use-embeddings", action="store_true")
     parser.add_argument("--embedding-components", type=int, default=32)
+    parser.add_argument("--use-scope", action="store_true")
+    parser.add_argument("--scope-cache-path", type=Path, default=Path("../data/external/scope_extractions.json"))
     args = parser.parse_args()
 
     df = load_dataset(args.data)
@@ -73,6 +75,8 @@ def main() -> int:
             tfidf_max_features=args.tfidf_max_features,
             use_embeddings=args.use_embeddings,
             embedding_components=args.embedding_components,
+            use_scope=args.use_scope,
+            scope_cache_path=args.scope_cache_path if args.use_scope else None,
         )
         fold_pipe.fit(priced.iloc[tr])
         Xt = fold_pipe.transform(priced.iloc[tr])
