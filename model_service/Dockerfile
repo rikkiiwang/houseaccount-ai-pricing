@@ -15,7 +15,11 @@ COPY pyproject.toml ./
 COPY pricing ./pricing
 RUN pip install -e ".[dev]"
 
-# Artifacts mounted at /app/artifacts via docker-compose volume.
+# Bake the trained artifacts into the image for Fly (no volume there).
+# Precondition (see DEPLOYMENT.md): run `make train` before `docker build`/`fly deploy`,
+# since artifacts/ is gitignored and must exist in the build context. Locally,
+# docker-compose still mounts ./model_service/artifacts over this for live iteration.
+COPY artifacts ./artifacts
 ENV PRICING_ARTIFACT_DIR=/app/artifacts \
     MODEL_VERSION=rikki-pricing-v0.1.0
 

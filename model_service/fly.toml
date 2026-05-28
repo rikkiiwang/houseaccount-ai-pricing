@@ -1,0 +1,27 @@
+app = "houseaccount-pricing-model"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PRICING_ARTIFACT_DIR = "/app/artifacts"
+  MODEL_VERSION = "rikki-pricing-v0.2.0"
+
+# Internal-only: the API reaches this over Fly private networking
+# (houseaccount-pricing-model.internal:8001). No public [http_service].
+[[services]]
+  internal_port = 8001
+  protocol = "tcp"
+  auto_stop_machines = false
+  min_machines_running = 1
+
+  [[services.tcp_checks]]
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "30s"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "1gb"
