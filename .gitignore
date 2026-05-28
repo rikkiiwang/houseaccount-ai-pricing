@@ -1,0 +1,42 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Rails
+api/log/*.log
+api/tmp/
+api/storage/
+api/.bundle/
+api/vendor/bundle
+api/coverage/
+api/spec/examples.txt
+
+# Data artifacts
+data/raw/*.csv
+data/processed/*
+model_service/artifacts/
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Secrets
+.env
+.env.local
+
+# Docker
+.docker/
