@@ -25,4 +25,9 @@ ENV PRICING_ARTIFACT_DIR=/app/artifacts \
 
 EXPOSE 8001
 
+# Bind 0.0.0.0 (IPv4): the Fly proxy reaches this app over IPv4 localhost for its
+# tcp health check, and consumers reach it through the proxy via .flycast (see
+# api/fly.toml MODEL_SERVICE_URL). Note: .internal would NOT work here — Fly private
+# DNS is IPv6-only and uvicorn binds :: as v6-only, which breaks the IPv4 health check;
+# .flycast routes through the proxy and sidesteps the whole IPv4/IPv6 mismatch.
 CMD ["uvicorn", "pricing.api:app", "--host", "0.0.0.0", "--port", "8001"]

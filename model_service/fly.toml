@@ -8,13 +8,18 @@ primary_region = "iad"
   PRICING_ARTIFACT_DIR = "/app/artifacts"
   MODEL_VERSION = "rikki-pricing-v0.2.0"
 
-# Internal-only: the API reaches this over Fly private networking
-# (houseaccount-pricing-model.internal:8001). No public [http_service].
+# Internal-only: the API reaches this over Fly private networking via the proxy at
+# houseaccount-pricing-model.flycast:8001 (requires an allocated private IPv6).
+# The published port below is what the proxy listens on for flycast; without it the
+# proxy resets connections. No public [http_service] — this app has no public service.
 [[services]]
   internal_port = 8001
   protocol = "tcp"
   auto_stop_machines = false
   min_machines_running = 1
+
+  [[services.ports]]
+    port = 8001
 
   [[services.tcp_checks]]
     interval = "15s"
