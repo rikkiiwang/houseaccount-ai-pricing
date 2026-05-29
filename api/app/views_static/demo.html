@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HouseAccount Pricing — Live Model Demo</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #ffffff; --ink: #0f172a; --muted: #64748b;
+    --line: #e2e8f0; --accent: #4f46e5; --good: #059669; --good-bg: #ecfdf5;
+    --warn: #b45309; --warn-bg: #fffbeb; --bad: #dc2626; --bad-bg: #fef2f2;
+    --chip: #f1f5f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink); background: #f8fafc;
+  }
+  header {
+    background: linear-gradient(135deg, #1e1b4b, #0f172a); color: #fff;
+    padding: 32px 24px;
+  }
+  header .wrap { max-width: 1100px; margin: 0 auto; }
+  header h1 { margin: 0 0 6px; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+  header p { margin: 0; color: #c7d2fe; font-size: 15px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(15,23,42,.04);
+  }
+  .uploader { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .uploader label.file {
+    border: 2px dashed var(--line); border-radius: 10px; padding: 14px 18px; cursor: pointer;
+    color: var(--muted); flex: 1; min-width: 240px; transition: border-color .15s, background .15s;
+  }
+  .uploader label.file:hover { border-color: var(--accent); background: #fafaff; }
+  .uploader label.file b { color: var(--ink); }
+  input[type=file] { display: none; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 10px;
+    padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  button.ghost { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+  .muted { color: var(--muted); }
+  .hidden { display: none !important; }
+
+  /* Hero accuracy */
+  .hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
+  .metric { border-radius: 12px; padding: 22px; border: 1px solid var(--line); }
+  .metric.primary { background: var(--good-bg); border-color: #a7f3d0; }
+  .metric .label { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  .metric .value { font-size: 46px; font-weight: 800; letter-spacing: -0.02em; margin: 6px 0 4px; }
+  .metric.primary .value { color: var(--good); }
+  .metric .sub { font-size: 13px; color: var(--muted); }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+  .badge.beat { background: var(--good); color: #fff; }
+  .badge.miss { background: var(--bad); color: #fff; }
+  .chip { display:inline-block; background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--muted); margin-left: 8px; }
+
+  /* Banners */
+  .banner { border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+  .banner.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #fde68a; }
+  .banner.error { background: var(--bad-bg); color: var(--bad); border: 1px solid #fecaca; }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  td.desc { white-space: normal; max-width: 280px; color: var(--muted); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .err-good { color: var(--good); font-weight: 600; }
+  .err-mid { color: var(--warn); font-weight: 600; }
+  .err-bad { color: var(--bad); font-weight: 600; }
+  .conf { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  h2 { font-size: 17px; margin: 0 0 14px; }
+  .formgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 720px) { .formgrid { grid-template-columns: 1fr; } }
+  .formgrid label { font-size: 13px; color: var(--muted); display: block; }
+  .formgrid input { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; margin-top: 4px; }
+  .spinner { display:inline-block; width:16px; height:16px; border:2px solid #c7d2fe; border-top-color: var(--accent); border-radius:50%; animation: spin .7s linear infinite; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>HouseAccount AI Pricing — Live Model</h1>
+    <p>Upload a CSV of jobs and the deployed model prices every row — then see how close it lands to your real prices.</p>
+  </div>
+</header>
+
+<main>
+  <div class="card">
+    <div class="uploader">
+      <label class="file" for="csv">
+        <b id="fileName">Choose a CSV…</b><br>
+        <span class="muted">HouseAccount schema — service_category, zip_code, job_description, original_estimate, final_price…</span>
+      </label>
+      <input type="file" id="csv" accept=".csv,text/csv">
+      <button id="scoreBtn" disabled>Score CSV</button>
+    </div>
+  </div>
+
+  <div id="status" class="hidden muted"><span class="spinner"></span> Scoring…</div>
+  <div id="error" class="banner error hidden"></div>
+  <div id="warn" class="banner warn hidden"></div>
+
+  <div id="results" class="hidden">
+    <div class="card">
+      <h2>Accuracy on this data</h2>
+      <div class="hero">
+        <div class="metric primary">
+          <div class="label">Error vs. real prices (MAPE)</div>
+          <div class="value" id="realMape">—</div>
+          <div class="sub"><span id="realBadge"></span> &nbsp;<span id="realSub"></span></div>
+        </div>
+        <div class="metric">
+          <div class="label">Blended MAPE <span class="chip">matches our reported eval</span></div>
+          <div class="value" id="blendMape" style="font-size:34px">—</div>
+          <div class="sub"><span id="blendBadge"></span> &nbsp;<span id="blendSub"></span></div>
+        </div>
+      </div>
+      <p class="muted" id="modelLine" style="margin:14px 0 0; font-size:13px"></p>
+    </div>
+
+    <div class="card">
+      <h2>Per-job: their baseline → our estimate → actual</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th><th>ZIP</th><th>Job</th>
+              <th class="num">Baseline</th><th class="num">Our estimate (lo–mid–hi)</th>
+              <th class="num">Conf.</th><th class="num">Actual</th><th class="num">Error</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Or price a single job</h2>
+    <div class="formgrid">
+      <div><label>Service category<input id="f_cat" value="Plumbing"></label></div>
+      <div><label>ZIP code<input id="f_zip" value="78704"></label></div>
+      <div><label>Baseline estimate ($)<input id="f_oe" value="1800" type="number"></label></div>
+    </div>
+    <div style="margin-top:12px"><label class="muted">Job description<input id="f_desc" style="width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;margin-top:4px" value="50-gallon gas water heater replacement"></label></div>
+    <div style="margin-top:14px"><button id="jobBtn" class="ghost">Price this job</button></div>
+    <div id="jobOut" class="hidden" style="margin-top:16px"></div>
+  </div>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt$ = function (n) { return n == null ? "—" : "$" + Math.round(n).toLocaleString(); };
+  var pct = function (n) { return n == null ? "—" : (n * 100).toFixed(1) + "%"; };
+
+  var csvInput = $("csv"), scoreBtn = $("scoreBtn");
+  csvInput.addEventListener("change", function () {
+    var f = csvInput.files[0];
+    $("fileName").textContent = f ? f.name : "Choose a CSV…";
+    scoreBtn.disabled = !f;
+  });
+
+  function show(el) { el.classList.remove("hidden"); }
+  function hide(el) { el.classList.add("hidden"); }
+
+  function setBusy(b) {
+    scoreBtn.disabled = b || !csvInput.files[0];
+    b ? show($("status")) : hide($("status"));
+  }
+
+  function showError(msg) { var e = $("error"); e.textContent = msg; show(e); }
+
+  function errClass(p) { return p == null ? "" : p <= 0.15 ? "err-good" : p <= 0.30 ? "err-mid" : "err-bad"; }
+
+  function metric(id, badgeId, subId, m, unit) {
+    if (!m) {
+      $(id).textContent = "—";
+      $(badgeId).innerHTML = "";
+      $(subId).textContent = "no rows with " + (unit || "data") + " to score";
+      return;
+    }
+    $(id).textContent = pct(m.value);
+    $(badgeId).className = "badge " + (m.beats ? "beat" : "miss");
+    $(badgeId).textContent = (m.beats ? "✓ beats " : "✗ misses ") + pct(m.target) + " target";
+    $(subId).textContent = "over " + m.n + " row" + (m.n === 1 ? "" : "s");
+  }
+
+  function renderRows(rows) {
+    var tb = $("rows"); tb.innerHTML = "";
+    rows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var range = fmt$(r.estimate_lo) + " – <b>" + fmt$(r.estimate_midpoint) + "</b> – " + fmt$(r.estimate_hi);
+      tr.innerHTML =
+        "<td>" + (r.service_category || "") + "</td>" +
+        "<td>" + (r.zip_code || "") + "</td>" +
+        "<td class='desc'>" + (r.job_description || "") + "</td>" +
+        "<td class='num'>" + fmt$(r.baseline) + "</td>" +
+        "<td class='num'>" + range + "</td>" +
+        "<td class='num conf'>" + (r.confidence == null ? "—" : r.confidence.toFixed(2)) + "</td>" +
+        "<td class='num'>" + fmt$(r.actual) + "</td>" +
+        "<td class='num " + errClass(r.pct_error) + "'>" + pct(r.pct_error) + "</td>";
+      tb.appendChild(tr);
+    });
+  }
+
+  function renderResult(data) {
+    var s = data.summary;
+    metric("realMape", "realBadge", "realSub", s.real_mape, "actual prices");
+    metric("blendMape", "blendBadge", "blendSub", s.blended_mape, "data");
+    $("modelLine").textContent = "Scored " + s.scored_rows + " job" + (s.scored_rows === 1 ? "" : "s") +
+      (s.model_version ? " · model " + s.model_version : "");
+    if (s.warnings && s.warnings.length) { $("warn").textContent = s.warnings.join("  "); show($("warn")); }
+    else hide($("warn"));
+    renderRows(data.rows);
+    show($("results"));
+  }
+
+  scoreBtn.addEventListener("click", function () {
+    hide($("error")); hide($("warn")); setBusy(true);
+    var fd = new FormData(); fd.append("file", csvInput.files[0]);
+    fetch("/demo/score", { method: "POST", body: fd })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }); })
+      .then(function (res) {
+        if (!res.ok) { showError(res.b.error || "Scoring failed."); return; }
+        renderResult(res.b);
+      })
+      .catch(function () { showError("Network error — could not reach the server."); })
+      .finally(function () { setBusy(false); });
+  });
+
+  $("jobBtn").addEventListener("click", function () {
+    var out = $("jobOut"); out.innerHTML = "<span class='spinner'></span> Pricing…"; show(out);
+    var body = {
+      service_category: $("f_cat").value, zip_code: $("f_zip").value,
+      job_description: $("f_desc").value, original_estimate: $("f_oe").value
+    };
+    fetch("/demo/score", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }); })
+      .then(function (res) {
+        if (!res.ok) { out.innerHTML = "<span class='err-bad'>" + (res.b.error || "Failed.") + "</span>"; return; }
+        var row = res.b.rows[0];
+        out.innerHTML = "<div class='metric'><div class='label'>Estimate</div>" +
+          "<div class='value' style='font-size:34px'>" + fmt$(row.estimate_midpoint) + "</div>" +
+          "<div class='sub'>range " + fmt$(row.estimate_lo) + " – " + fmt$(row.estimate_hi) +
+          " · confidence " + (row.confidence == null ? "—" : row.confidence.toFixed(2)) + "</div></div>";
+      })
+      .catch(function () { out.innerHTML = "<span class='err-bad'>Network error.</span>"; });
+  });
+})();
+</script>
+</body>
+</html>
