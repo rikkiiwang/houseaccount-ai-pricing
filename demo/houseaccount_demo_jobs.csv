@@ -1,0 +1,19 @@
+job_id,service_category,service_subtype,zip_code,booking_month,job_description,estimate_lo,estimate_hi,original_estimate,final_price,deadline
+5408f1f9a1d9,Cleaning,Window washing (exterior),75214,2025-08,"Exterior window wash, 2-story, 20 windows",196.92,393.83,295.38,246.66,
+feca23e341ec,Cleaning,Window washing (exterior),7070,2025-06,"Exterior window wash, 2-story, 20 windows",207.9,415.81,311.86,344.24,Within 1 week
+9d205650ff45,Cleaning,"Pressure washing (driveways, sidewalks, patios)",7102,2025-11,"Pressure wash 2-story vinyl siding, 2000 sq ft",291.79,583.58,437.69,389.79,Within 1 week
+26bf531b790f,Moving,Junk Removal,75240,2026-04,"Haul old couch, mattress, 10 boxes from garage",161.77,323.53,242.65,245.17,Flexible
+d781b0a14cf4,Moving,Packing and Unpacking Services,76137,2025-09,Pack kitchen and living room for 3BR move,221.01,442.01,331.51,364.18,Within 1 month
+07ec44475bdb,Moving,Residential Moving,33629,2025-12,"Local move, 3BR house, 30-min drive, garage",445.32,1068.78,757.05,581.03,Within 1 month
+35913fbeb515,HVAC,Seasonal tune-up / maintenance,85014,2025-08,Pre-winter furnace inspection and filter change,86.72,162.61,124.67,135.9,Within 2 weeks
+1e472564c5e4,HVAC,Air Duct Cleaning,85040,2025-09,"Full duct cleaning, 8-vent single story home",228.49,456.97,342.73,304.48,Within 2 weeks
+7f5e1a328350,HVAC,Heating installation / replacement,85040,2026-01,Install 80k BTU gas furnace,2523.35,4542.03,3532.69,3592.16,
+b946d24a0770,Pest Control,Roaches,75228,2025-07,"German cockroach treatment, kitchen and baths, 2 visits",134.21,268.43,201.32,201.35,Flexible
+9c7b18861f0d,Pest Control,Bed bugs,33060,2025-06,"Bed bug heat treatment, 2BR apartment",441,1058.4,749.7,691.02,Flexible
+a78d7dfbce12,Landscaping,Hedge trimming,33139,2026-01,"Trim 60 linear ft of boxwood hedge, haul debris",110.52,230.26,170.39,160.9,
+d232184b1809,Landscaping,Garden bed design / planting,33418,2025-11,Plant 12 shrubs and perennials in front beds,261.64,523.28,392.46,432.45,
+fabbffd97b39,Appliance Repair,Appliance Repair,77002,2025-11,"Dryer not heating, replace heating element",128.67,300.23,214.45,161.08,Within 2 weeks
+502815187fff,Appliance Repair,Appliance Repair,75050,2025-08,"Install freestanding range, connect gas line",157,313.99,235.5,247.32,
+17a88e3ed88e,Roofing,Gutter cleaning,7304,2025-11,"Clean gutters and install leaf guards, single story",212.28,424.56,318.42,280.39,Within 1 month
+9d300b9020da,Roofing,Roofing,76010,2025-08,"Patch flat roof leak, apply torch-down membrane",327.68,764.6,546.14,503.37,Within 2 weeks
+c8d0b5c84029,Handyman,Window repair,75233,2026-04,Repair aluminum sliding screen door: new screen and rollers | Screen door comes off track and screen broken,180,350,265,250,As soon as possible
