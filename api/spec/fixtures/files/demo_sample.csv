@@ -1,0 +1,5 @@
+job_id,service_category,service_subtype,zip_code,booking_month,job_description,estimate_lo,estimate_hi,original_estimate,final_price,deadline
+j1,Plumbing,Water Heater,78704,2026-04,50-gallon gas water heater replacement,1500,2200,1800,2000,ASAP
+j2,Electrical,Panel,78704,2026-04,upgrade 100A to 200A panel,2800,4200,3500,,Flexible
+j3,Plumbing,Valve,33484,2026-05,replace kitchen sink shutoff valve,120,180,150,160,Soon
+j4,HVAC,Tune Up,78704,2026-03,ac annual tune up,90,150,120,,Whenever
