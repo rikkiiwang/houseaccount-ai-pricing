@@ -32,8 +32,8 @@ RSpec.describe StagingSubmission do
       expect(booking["name"]).to include("abc")
     end
 
-    it "maps estimate_lo/hi to the native estimate object" do
-      expect(booking["estimate"]).to eq({ "minimum" => 1450.0, "maximum" => 2200.0 })
+    it "maps estimate_lo/hi to the native estimate object as integer min/max" do
+      expect(booking["estimate"]).to eq({ "min" => 1450, "max" => 2200 })
     end
 
     it "puts the job description (and confidence note) in summary" do

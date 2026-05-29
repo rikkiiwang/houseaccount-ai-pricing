@@ -25,9 +25,11 @@ class StagingSubmission
       "zip" => request_payload["zip_code"].to_s,
       "phone" => PLACEHOLDER_PHONE,
       "summary" => summary,
+      # Per pro.houseparty.dev/api/reference: estimate is { min, max } as integer USD.
+      # (Earlier {minimum, maximum} floats were silently dropped → booking.estimate was null.)
       "estimate" => {
-        "minimum" => estimate["estimate_lo"].to_f,
-        "maximum" => estimate["estimate_hi"].to_f
+        "min" => estimate["estimate_lo"].to_f.round,
+        "max" => estimate["estimate_hi"].to_f.round
       }
     }
   end

@@ -23,7 +23,7 @@ A storyboard for the walkthrough video. Record screen + voiceover.
 - Show `booking.json`.
 - `docker-compose run --rm api bundle exec rake 'staging:submit[booking.json]'`
 - Point at the output: estimate computed → booking body (price in the native
-  `estimate` object, `minimum`/`maximum` = lo/hi; midpoint+confidence noted in `summary`)
+  `estimate` object, `min`/`max` (integer USD) = lo/hi; midpoint+confidence noted in `summary`)
   → HMAC-signed POST to pro.houseparty.dev/api/bookings → staging Booking response.
 
 ## 5. Confidence + OOD + tests (30s)

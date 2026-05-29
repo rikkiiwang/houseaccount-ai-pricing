@@ -46,7 +46,7 @@ docker-compose run --rm \
 
 Expected output: the estimate, the booking body sent, and the staging `Booking` response.
 The posted booking carries the price in the native `estimate` object —
-`estimate.minimum` = `estimate_lo`, `estimate.maximum` = `estimate_hi` — with the
+`estimate.min` = `estimate_lo`, `estimate.max` = `estimate_hi` (integer USD) — with the
 midpoint, confidence, and `model_version` noted in `summary`. For example:
 
 ```json
@@ -55,7 +55,7 @@ midpoint, confidence, and `model_version` noted in `summary`. For example:
   "zip": "78704",
   "phone": "5125550100",
   "summary": "Plumbing: 50-gallon gas water heater stopped working | AI midpoint $1825, confidence 0.78 | model_version: rikki-pricing-v0.2.0",
-  "estimate": { "minimum": 1450.0, "maximum": 2200.0 }
+  "estimate": { "min": 1450, "max": 2200 }
 }
 ```
 
