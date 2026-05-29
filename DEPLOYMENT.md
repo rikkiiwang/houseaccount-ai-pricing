@@ -12,7 +12,7 @@ on Fly.io. Both reproduce the same eval result.
 ## Local (docker-compose)
 
 ```bash
-cp .env.example .env            # then edit: set GAUNTLET_PRICING_SECRET + HOUSEACCOUNT_SIGNING_SECRET
+cp .env.example .env            # then edit: set GAUNTLET_PRICING_SECRET + HOUSEACCOUNT_APP_SECRET
 bash scripts/download_dataset.sh
 docker-compose build
 docker-compose run --rm model make train        # writes model_service/artifacts/
@@ -40,7 +40,7 @@ Run the orchestration (prices it, then posts the estimate to staging via HMAC):
 
 ```bash
 docker-compose run --rm \
-  -e HOUSEACCOUNT_STAGING_URL -e HOUSEACCOUNT_APP_NAME -e HOUSEACCOUNT_SIGNING_SECRET \
+  -e HOUSEACCOUNT_STAGING_URL -e HOUSEACCOUNT_APP_NAME -e HOUSEACCOUNT_APP_SECRET \
   api bundle exec rake 'staging:submit[booking.json]'
 ```
 
@@ -109,7 +109,7 @@ fly postgres attach houseaccount-pricing-db --app houseaccount-pricing-api   # s
 # (this app has no credentials.yml.enc / master.key, so it must come from ENV).
 fly secrets set --app houseaccount-pricing-api \
   GAUNTLET_PRICING_SECRET="<signing-secret>" \
-  HOUSEACCOUNT_SIGNING_SECRET="<signing-secret>" \
+  HOUSEACCOUNT_APP_SECRET="<signing-secret>" \
   SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'puts SecureRandom.hex(64)')"
 
 fly deploy
@@ -133,7 +133,7 @@ Never commit secrets. `.env` is gitignored. In production, secrets live in
 | Secret | Used by | Source |
 | --- | --- | --- |
 | `GAUNTLET_PRICING_SECRET` | API bearer auth on our endpoint | HouseAccount signing secret |
-| `HOUSEACCOUNT_SIGNING_SECRET` | HMAC signing of staging calls | HouseAccount signing secret |
+| `HOUSEACCOUNT_APP_SECRET` | HMAC signing of staging calls | HouseAccount signing secret |
 | `SECRET_KEY_BASE` | Rails production boot (required) | `ruby -rsecurerandom -e 'puts SecureRandom.hex(64)'` |
 | `DATABASE_URL` | predictions audit log | Fly Postgres attach |
 | `CENSUS_API_KEY` (optional) | Census features | api.census.gov/data/key_signup.html |

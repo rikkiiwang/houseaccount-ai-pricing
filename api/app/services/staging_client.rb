@@ -14,7 +14,7 @@ class StagingClient
   def initialize(
     base_url: ENV.fetch("HOUSEACCOUNT_STAGING_URL"),
     app_name: ENV.fetch("HOUSEACCOUNT_APP_NAME"),
-    signing_secret: ENV.fetch("HOUSEACCOUNT_SIGNING_SECRET"),
+    signing_secret: ENV.fetch("HOUSEACCOUNT_APP_SECRET"),
     timeout: 5.0
   )
     @app_name = app_name

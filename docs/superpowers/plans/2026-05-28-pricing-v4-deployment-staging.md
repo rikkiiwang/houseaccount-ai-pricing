@@ -11,7 +11,7 @@
 **Credentials (already provisioned by HouseAccount, stored in gitignored `.env`):**
 - `HOUSEACCOUNT_STAGING_URL=https://pro.houseparty.dev`
 - `HOUSEACCOUNT_APP_NAME=gauntlet`
-- `HOUSEACCOUNT_SIGNING_SECRET=<provided>` (also reused as `GAUNTLET_PRICING_SECRET`)
+- `HOUSEACCOUNT_APP_SECRET=<provided>` (also reused as `GAUNTLET_PRICING_SECRET`)
 
 **Staging API contract (from `https://pro.houseparty.dev/api/reference`):**
 - This reference documents how an **external app (us, app `gauntlet`) calls the HouseAccount server**. We are the client; they are the server.
@@ -196,7 +196,7 @@ class StagingClient
   def initialize(
     base_url: ENV.fetch("HOUSEACCOUNT_STAGING_URL"),
     app_name: ENV.fetch("HOUSEACCOUNT_APP_NAME"),
-    signing_secret: ENV.fetch("HOUSEACCOUNT_SIGNING_SECRET"),
+    signing_secret: ENV.fetch("HOUSEACCOUNT_APP_SECRET"),
     timeout: 5.0
   )
     @app_name = app_name
@@ -588,7 +588,7 @@ primary_region = "iad"
   memory = "512mb"
 ```
 
-Secrets (`GAUNTLET_PRICING_SECRET`, `HOUSEACCOUNT_SIGNING_SECRET`, `DATABASE_URL`) are NOT in `fly.toml` — they're set via `fly secrets set` (documented in DEPLOYMENT.md).
+Secrets (`GAUNTLET_PRICING_SECRET`, `HOUSEACCOUNT_APP_SECRET`, `DATABASE_URL`) are NOT in `fly.toml` — they're set via `fly secrets set` (documented in DEPLOYMENT.md).
 
 - [ ] **Step 6: Verify both fly.toml files parse as valid TOML**
 
@@ -635,7 +635,7 @@ on Fly.io. Both reproduce the same eval result.
 ## Local (docker-compose)
 
 ```bash
-cp .env.example .env            # then edit: set GAUNTLET_PRICING_SECRET + HOUSEACCOUNT_SIGNING_SECRET
+cp .env.example .env            # then edit: set GAUNTLET_PRICING_SECRET + HOUSEACCOUNT_APP_SECRET
 bash scripts/download_dataset.sh
 docker-compose build
 docker-compose run --rm model make train        # writes model_service/artifacts/
@@ -663,7 +663,7 @@ Run the orchestration (prices it, then posts the estimate to staging via HMAC):
 
 ```bash
 docker-compose run --rm \
-  -e HOUSEACCOUNT_STAGING_URL -e HOUSEACCOUNT_APP_NAME -e HOUSEACCOUNT_SIGNING_SECRET \
+  -e HOUSEACCOUNT_STAGING_URL -e HOUSEACCOUNT_APP_NAME -e HOUSEACCOUNT_APP_SECRET \
   api bundle exec rails 'staging:submit[booking.json]'
 ```
 
@@ -711,7 +711,7 @@ fly postgres attach houseaccount-pricing-db --app houseaccount-pricing-api   # s
 
 fly secrets set --app houseaccount-pricing-api \
   GAUNTLET_PRICING_SECRET="<signing-secret>" \
-  HOUSEACCOUNT_SIGNING_SECRET="<signing-secret>"
+  HOUSEACCOUNT_APP_SECRET="<signing-secret>"
 
 fly deploy
 fly run --app houseaccount-pricing-api bundle exec rails db:migrate
@@ -734,7 +734,7 @@ Never commit secrets. `.env` is gitignored. In production, secrets live in
 | Secret | Used by | Source |
 | --- | --- | --- |
 | `GAUNTLET_PRICING_SECRET` | API bearer auth on our endpoint | HouseAccount signing secret |
-| `HOUSEACCOUNT_SIGNING_SECRET` | HMAC signing of staging calls | HouseAccount signing secret |
+| `HOUSEACCOUNT_APP_SECRET` | HMAC signing of staging calls | HouseAccount signing secret |
 | `DATABASE_URL` | predictions audit log | Fly Postgres attach |
 | `CENSUS_API_KEY` (optional) | Census features | api.census.gov/data/key_signup.html |
 | `ANTHROPIC_API_KEY` (optional, Plan 3) | LLM scope + RAG | Anthropic console |
