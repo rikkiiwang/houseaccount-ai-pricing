@@ -6,7 +6,12 @@ from fastapi import FastAPI
 
 from pricing.config import artifact_dir, model_version
 from pricing.inference import InferenceEngine
-from pricing.schemas import PredictRequest, PredictResponse
+from pricing.schemas import (
+    PredictBatchRequest,
+    PredictBatchResponse,
+    PredictRequest,
+    PredictResponse,
+)
 
 app = FastAPI(title="HouseAccount Pricing Model Service", version="0.1.0")
 
@@ -28,3 +33,8 @@ def health() -> dict[str, str]:
 @app.post("/predict", response_model=PredictResponse)
 def predict(req: PredictRequest) -> PredictResponse:
     return _get_engine().predict(req)
+
+
+@app.post("/predict_batch", response_model=PredictBatchResponse)
+def predict_batch(req: PredictBatchRequest) -> PredictBatchResponse:
+    return PredictBatchResponse(items=_get_engine().predict_batch(req.items))

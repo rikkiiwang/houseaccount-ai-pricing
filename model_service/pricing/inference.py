@@ -55,14 +55,36 @@ class InferenceEngine:
         )
 
     def predict(self, req: PredictRequest) -> PredictResponse:
-        row = self._request_to_row(req)
-        X = self.pipeline.transform(row)
-        raw_mid = float(self.booster.predict(X)[0])
-        gbm_midpoint = float(np.expm1(raw_mid)) if self.log_target else raw_mid
-        gbm_midpoint = max(gbm_midpoint, 1.0)
-        gbm_lo = float(self.p10.predict(X)[0])
-        gbm_hi = float(self.p90.predict(X)[0])
+        X = self.pipeline.transform(self._requests_to_frame([req]))
+        gbm_mid = self._gbm_midpoints(X)
+        gbm_lo = self.p10.predict(X)
+        gbm_hi = self.p90.predict(X)
+        return self._assemble(req, float(gbm_mid[0]), float(gbm_lo[0]), float(gbm_hi[0]))
 
+    def predict_batch(self, reqs: list[PredictRequest]) -> list[PredictResponse]:
+        """Score many requests in one pass. Transforms all rows together and runs the
+        booster/quantile models vectorized, then applies the same per-row blend,
+        clamp, confidence, and OOD logic as predict() — so results are identical to
+        calling predict() on each request individually, just far cheaper."""
+        if not reqs:
+            return []
+        X = self.pipeline.transform(self._requests_to_frame(reqs))
+        gbm_mid = self._gbm_midpoints(X)
+        gbm_lo = self.p10.predict(X)
+        gbm_hi = self.p90.predict(X)
+        return [
+            self._assemble(req, float(gbm_mid[i]), float(gbm_lo[i]), float(gbm_hi[i]))
+            for i, req in enumerate(reqs)
+        ]
+
+    def _gbm_midpoints(self, X) -> np.ndarray:
+        raw = self.booster.predict(X)
+        mids = np.expm1(raw) if self.log_target else raw
+        return np.maximum(mids, 1.0)
+
+    def _assemble(
+        self, req: PredictRequest, gbm_midpoint: float, gbm_lo: float, gbm_hi: float
+    ) -> PredictResponse:
         # Blend with original_estimate when present. GBM alone tends to add noise
         # around the AI-generated original_estimate baseline; the blend captures
         # signal where the GBM has it without losing baseline performance.
@@ -107,7 +129,7 @@ class InferenceEngine:
             model_version=self.model_version,
         )
 
-    def _request_to_row(self, req: PredictRequest) -> pd.DataFrame:
+    def _requests_to_frame(self, reqs: list[PredictRequest]) -> pd.DataFrame:
         return pd.DataFrame([{
             "service_category": req.service_category,
             "service_category_norm": _normalize_category(req.service_category),
@@ -120,4 +142,4 @@ class InferenceEngine:
             "estimate_lo": req.original_estimate_lo,
             "estimate_hi": req.original_estimate_hi,
             "final_price": None,
-        }])
+        } for req in reqs])

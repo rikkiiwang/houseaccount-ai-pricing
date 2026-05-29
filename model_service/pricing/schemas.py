@@ -29,3 +29,11 @@ class PredictResponse(BaseModel):
     estimate_midpoint: float
     confidence: float = Field(ge=0.0, le=1.0)
     model_version: str
+
+
+class PredictBatchRequest(BaseModel):
+    items: list[PredictRequest]
+
+
+class PredictBatchResponse(BaseModel):
+    items: list[PredictResponse]
