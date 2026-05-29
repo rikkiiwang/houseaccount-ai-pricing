@@ -88,11 +88,17 @@
 <header>
   <div class="wrap">
     <h1>HouseAccount AI Pricing — Live Model</h1>
-    <p>Upload a CSV of jobs and the deployed model prices every row — then see how close it lands to your real prices.</p>
+    <p>Bridging the two sides of the marketplace — from the homeowner's AI estimate to the provider's final price.</p>
   </div>
 </header>
 
 <main>
+  <p class="muted" style="margin:0 0 16px; font-size:13px; line-height:1.6">
+    <b>HouseAccount marketplace flow:</b> homeowner posts an AI <b>estimate</b> → a provider is nominated &amp; accepts →
+    provider submits a <b>quote</b> → job is fulfilled at a <b>final price</b>.
+    This model sits on the homeowner side, refining their estimate into a prediction of the provider's final price —
+    the two columns you'll compare below.
+  </p>
   <div class="card">
     <div class="uploader">
       <label class="file" for="csv">
@@ -113,7 +119,7 @@
       <h2>Accuracy on this data</h2>
       <div class="hero">
         <div class="metric primary">
-          <div class="label">Error vs. real prices (MAPE)</div>
+          <div class="label">Error vs. provider final price (MAPE)</div>
           <div class="value" id="realMape">—</div>
           <div class="sub"><span id="realBadge"></span> &nbsp;<span id="realSub"></span></div>
         </div>
@@ -127,14 +133,14 @@
     </div>
 
     <div class="card">
-      <h2>Per-job: their baseline → our estimate → actual</h2>
+      <h2>Per-job: homeowner estimate → our prediction → provider final price</h2>
       <div class="scroll">
         <table>
           <thead>
             <tr>
               <th>Category</th><th>ZIP</th><th>Job</th>
-              <th class="num">Baseline</th><th class="num">Our estimate (lo–mid–hi)</th>
-              <th class="num">Conf.</th><th class="num">Actual</th><th class="num">Error</th>
+              <th class="num">Homeowner est.</th><th class="num">Our prediction (lo–mid–hi)</th>
+              <th class="num">Conf.</th><th class="num">Provider final</th><th class="num">Error</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -148,7 +154,7 @@
     <div class="formgrid">
       <div><label>Service category<input id="f_cat" value="Plumbing"></label></div>
       <div><label>ZIP code<input id="f_zip" value="78704"></label></div>
-      <div><label>Baseline estimate ($)<input id="f_oe" value="1800" type="number"></label></div>
+      <div><label>Homeowner estimate ($)<input id="f_oe" value="1800" type="number"></label></div>
     </div>
     <div style="margin-top:12px"><label class="muted">Job description<input id="f_desc" style="width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;margin-top:4px" value="50-gallon gas water heater replacement"></label></div>
     <div style="margin-top:14px"><button id="jobBtn" class="ghost">Price this job</button></div>
@@ -214,7 +220,7 @@
 
   function renderResult(data) {
     var s = data.summary;
-    metric("realMape", "realBadge", "realSub", s.real_mape, "actual prices");
+    metric("realMape", "realBadge", "realSub", s.real_mape, "a provider final price");
     metric("blendMape", "blendBadge", "blendSub", s.blended_mape, "data");
     $("modelLine").textContent = "Scored " + s.scored_rows + " job" + (s.scored_rows === 1 ? "" : "s") +
       (s.model_version ? " · model " + s.model_version : "");
@@ -248,7 +254,7 @@
       .then(function (res) {
         if (!res.ok) { out.innerHTML = "<span class='err-bad'>" + (res.b.error || "Failed.") + "</span>"; return; }
         var row = res.b.rows[0];
-        out.innerHTML = "<div class='metric'><div class='label'>Estimate</div>" +
+        out.innerHTML = "<div class='metric'><div class='label'>Predicted provider final price</div>" +
           "<div class='value' style='font-size:34px'>" + fmt$(row.estimate_midpoint) + "</div>" +
           "<div class='sub'>range " + fmt$(row.estimate_lo) + " – " + fmt$(row.estimate_hi) +
           " · confidence " + (row.confidence == null ? "—" : row.confidence.toFixed(2)) + "</div></div>";
