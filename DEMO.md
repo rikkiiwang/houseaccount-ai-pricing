@@ -1,5 +1,9 @@
 # Demo Video Script (~3–4 minutes)
 
+> **Fastest demo: the hosted interface** → https://houseaccount-pricing-api.fly.dev/demo
+> Upload `demo/houseaccount_demo_jobs.csv` and the deployed model prices every job live.
+> The docker-compose storyboard below is the local-only fallback.
+
 A storyboard for the walkthrough video. Record screen + voiceover.
 
 ## 1. Intro (20s)
